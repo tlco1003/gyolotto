@@ -104,6 +104,21 @@ function integratedDiscovery(universe,fee,asOf){
  return {...x,status,reasons,missing,industry,technical:tech,holdingDays:status==="candidate"?x.holdingDays:null,range:status==="candidate"?x.range:null};
  }).sort((a,b)=>({candidate:0,watch:1,unverified:2,insufficient:3,excluded:4}[a.status]-({candidate:0,watch:1,unverified:2,insufficient:3,excluded:4}[b.status]))||(b.score??-Infinity)-(a.score??-Infinity));
 }
-const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay,integratedDiscovery});
+
+function portfolioWalkForward(series,asOf,opts={}){
+ const fee=opts.fee??.0015,cap=opts.maxWeight??.35,step=opts.step??20;
+ if(!Number.isInteger(step)||step<1||!Number.isFinite(fee)||fee<0||fee>=.05)throw Error("invalid walk policy");
+ const maps=series.map(x=>new Map(x.prices.filter(p=>p[0]<=asOf).map(p=>[p[0],p[1]])));if(!maps.length)throw Error("empty universe");
+ const dates=[...maps[0].keys()].filter(d=>maps.every(m=>m.has(d))).sort();if(dates.length<82)throw Error("insufficient common history");
+ let eq=1,baseline=1,peak=1,dd=0,weights=null,bw=null;const folds=[];
+ for(let i=61;i<dates.length-1;i+=step){const end=Math.min(i+step,dates.length-1),p=portfolio(series,dates[i-1],{maxWeight:cap}),target=p.weights,bt=target.map(()=>1/target.length);
+ const turnover=(a,b)=>a?a.reduce((z,x,j)=>z+Math.abs(x-b[j]),0):1;
+ eq*=1-fee*turnover(weights,target);baseline*=1-fee*turnover(bw,bt);dd=Math.max(dd,1-eq/peak);weights=target.slice();bw=bt.slice();
+ for(let k=i+1;k<=end;k++){const factors=maps.map(m=>m.get(dates[k])/m.get(dates[k-1]));if(factors.some(x=>!Number.isFinite(x)||x<=0))throw Error("invalid return");const f=weights.reduce((z,x,j)=>z+x*factors[j],0),b=bw.reduce((z,x,j)=>z+x*factors[j],0);eq*=f;baseline*=b;weights=weights.map((x,j)=>x*factors[j]/f);bw=bw.map((x,j)=>x*factors[j]/b);peak=Math.max(peak,eq);dd=Math.max(dd,1-eq/peak)}
+ folds.push({trainedThrough:dates[i-1],entry:dates[i],end:dates[end],weights:target,equity:eq});
+ }
+ return {return:eq-1,equalWeightReturn:baseline-1,maxDrawdown:dd,folds,method:"expanding historical estimation, next-close rebalance, mark-to-market"};
+}
+const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay,integratedDiscovery,portfolioWalkForward});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;

@@ -40,6 +40,23 @@ function discover(universe,fee=.0015,asOf,policy={}){
  const order={candidate:0,watch:1,unverified:2,insufficient:3,excluded:4};
  return results.sort((a,b)=>order[a.status]-order[b.status]||(b.score??-Infinity)-(a.score??-Infinity)||a.id.localeCompare(b.id));
 }
-const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover});
+
+function portfolio(series,asOf,opts={}){
+ const cap=opts.maxWeight??.35,iterations=opts.iterations??2000;
+ if(!Number.isFinite(cap)||cap<=0||cap>1||!Number.isInteger(iterations)||iterations<1||iterations>10000)throw Error("invalid portfolio policy");
+ const ids=series.map(x=>x.id);if(new Set(ids).size!==ids.length||!ids.length||ids.length*cap<1-1e-10)throw Error("infeasible diversification cap");
+ const maps=series.map(x=>new Map(x.prices.filter(p=>p[0]<=asOf).map(p=>[p[0],p[1]])));
+ const dates=[...maps[0].keys()].filter(d=>maps.every(m=>m.has(d))).sort().slice(-253);
+ if(dates.length<61)throw Error("60 aligned returns required");
+ const returns=maps.map(m=>dates.slice(1).map((d,i)=>{const a=m.get(dates[i]),b=m.get(d);if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0)throw Error("invalid price");return b/a-1}));
+ const mu=returns.map(mean),cov=returns.map((a,i)=>returns.map((b,j)=>a.reduce((z,x,k)=>z+(x-mu[i])*(b[k]-mu[j]),0)/(a.length-1)*252));
+ const corr=cov.map((a,i)=>a.map((x,j)=>cov[i][i]>0&&cov[j][j]>0?x/Math.sqrt(cov[i][i]*cov[j][j]):null));
+ const risk=w=>w.reduce((z,x,i)=>z+x*w.reduce((v,y,j)=>v+y*cov[i][j],0),0);
+ let w=ids.map(()=>1/ids.length),best=risk(w),seed=42;
+ const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ for(let k=0;k<iterations;k++){const i=Math.floor(rnd()*w.length),j=Math.floor(rnd()*w.length);if(i===j)continue;const d=rnd()*Math.min(w[i],cap-w[j]);const c=w.slice();c[i]-=d;c[j]+=d;const v=risk(c);if(v<best){w=c;best=v}}
+ return {ids,weights:w,observations:dates.length-1,from:dates[0],to:dates.at(-1),covariance:cov,correlation:corr,annualVolatility:Math.sqrt(Math.max(0,best)),equalWeightVolatility:Math.sqrt(Math.max(0,risk(ids.map(()=>1/ids.length)))),historicalAnnualMean:w.reduce((z,x,i)=>z+x*mu[i]*252,0),method:"historical minimum variance heuristic"};
+}
+const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;

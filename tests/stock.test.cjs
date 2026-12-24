@@ -11,3 +11,17 @@ assert.equal(fundamentals(rows,'2025-02').revenueGrowth,1);
 assert.equal(fundamentals(rows,'2025-02').debtEquity,null);
 assert.ok(validateOutlook(a,.0015).count>0);
 console.log('8 assertions passed');
+
+const {watchlist,intradayFlow,liveDecision}=require('../stock/engine.js');
+const now=Date.parse('2026-12-24T15:00:00Z');
+const candidate={id:'ABC',status:'candidate',price:{priorHigh:99}};
+const quote={symbol:'ABC',price:101,volume:100,exchangeTimestamp:new Date(now-500).toISOString(),entitlement:'realtime',marketState:'open'};
+const flow=intradayFlow([{time:now-1000,price:100,size:80,side:'buy'},{time:now-500,price:101,size:20,side:'sell'}],now);
+assert.equal(flow.imbalance,.6);
+assert.equal(flow.vwap,100.2);
+assert.equal(liveDecision(candidate,quote,flow,now).state,'entry research');
+assert.equal(liveDecision(candidate,{...quote,entitlement:'unknown'},flow,now).state,'blocked');
+assert.equal(liveDecision(candidate,quote,{...flow,lastTime:now-180000},now).state,'watch');
+assert.equal(watchlist([candidate],['HELD'],2).join(','),'HELD,ABC');
+assert.equal(liveDecision(candidate,quote,flow,now).tradeReady,false);
+console.log('7 intraday assertions passed');

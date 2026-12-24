@@ -57,6 +57,18 @@ function portfolio(series,asOf,opts={}){
  for(let k=0;k<iterations;k++){const i=Math.floor(rnd()*w.length),j=Math.floor(rnd()*w.length);if(i===j)continue;const d=rnd()*Math.min(w[i],cap-w[j]);const c=w.slice();c[i]-=d;c[j]+=d;const v=risk(c);if(v<best){w=c;best=v}}
  return {ids,weights:w,observations:dates.length-1,from:dates[0],to:dates.at(-1),covariance:cov,correlation:corr,annualVolatility:Math.sqrt(Math.max(0,best)),equalWeightVolatility:Math.sqrt(Math.max(0,risk(ids.map(()=>1/ids.length)))),historicalAnnualMean:w.reduce((z,x,i)=>z+x*mu[i]*252,0),method:"historical minimum variance heuristic"};
 }
-const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio});
+
+function assessQuote(q,now=Date.now(),maxAgeMs=120000){
+ if(!q||typeof q.symbol!=="string"||!q.symbol||!Number.isFinite(q.price)||q.price<=0||!Number.isFinite(q.volume)||q.volume<0)throw Error("invalid quote");
+ const t=Date.parse(q.exchangeTimestamp||""),age=now-t;
+ const fresh=q.entitlement==="realtime"&&q.marketState==="open"&&Number.isFinite(t)&&age>=0&&age<=maxAgeMs;
+ return {...q,ageMs:Number.isFinite(age)?age:null,fresh,tradeReady:false,status:fresh?"fresh observation":q.marketState==="closed"?"market closed":"delayed or unverified"};
+}
+function quoteFromAlpha(data,symbol,receivedAt=new Date().toISOString()){
+ const q=data["Global Quote"];if(!q||q["01. symbol"]?.toUpperCase()!==symbol.toUpperCase())throw Error("quote unavailable or symbol mismatch");
+ const price=Number(q["05. price"]),volume=Number(q["06. volume"]);if(!q["05. price"]||!q["06. volume"])throw Error("missing quote fields");
+ return assessQuote({symbol,price,volume,tradingDay:q["07. latest trading day"],receivedAt,source:"Alpha Vantage GLOBAL_QUOTE",exchangeTimestamp:null,entitlement:"unverified",marketState:"unknown"});
+}
+const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;

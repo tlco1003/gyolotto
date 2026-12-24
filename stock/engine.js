@@ -89,6 +89,21 @@ function paperReplay(prices,fee=.0015,opts={}){
  const eq=cash+qty*p;peak=Math.max(peak,eq);dd=Math.max(dd,1-eq/peak);curve.push(eq)}
  return {return:cash-1,maxDrawdown:dd,trades,curve,execution:"next daily close proxy; no real orders"};
 }
-const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay});
+
+function integratedDiscovery(universe,fee,asOf){
+ const base=discover(universe,fee,asOf),byId=new Map(universe.map(x=>[x.id,x]));
+ return base.map(x=>{if(!x.price)return x;const item=byId.get(x.id),prices=item.prices.filter(p=>p[0]<=asOf).sort((a,b)=>a[0].localeCompare(b[0])),tech=technical(prices),industry=industryStructure(item.industry||[],asOf),f=x.financial;
+ const reasons=[...x.reasons],missing=[];
+ if(industry.demandGrowth==null||industry.capacityGrowth==null)missing.push("industry demand/capacity");
+ if(f.freeCashFlow==null||f.debtEquity==null||f.currentRatio==null)missing.push("financial risk");
+ if(f.freeCashFlow<0)reasons.push("negative free cash flow");
+ if(f.currentRatio!==null&&f.currentRatio!==undefined&&f.currentRatio<1)reasons.push("current liabilities exceed current assets");
+ const growth=industry.demandGrowth>0&&industry.demandGrowth>industry.capacityGrowth;
+ const trend=tech.sma[20]>tech.sma[60]&&tech.macd>0;
+ const status=x.status==="excluded"?"excluded":missing.length||x.status==="unverified"?"unverified":x.status==="candidate"&&growth&&trend&&!reasons.length?"candidate":"watch";
+ return {...x,status,reasons,missing,industry,technical:tech,holdingDays:status==="candidate"?x.holdingDays:null,range:status==="candidate"?x.range:null};
+ }).sort((a,b)=>({candidate:0,watch:1,unverified:2,insufficient:3,excluded:4}[a.status]-({candidate:0,watch:1,unverified:2,insufficient:3,excluded:4}[b.status]))||(b.score??-Infinity)-(a.score??-Infinity));
+}
+const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay,integratedDiscovery});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;

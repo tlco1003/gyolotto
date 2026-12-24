@@ -19,6 +19,27 @@ function outlook(a,fee){
 
 function fundamentals(rows,asOf){const a=rows.filter(x=>x.published<=asOf&&x.period<=asOf).sort((x,y)=>x.period.localeCompare(y.period)||x.published.localeCompare(y.published));const unique=[...new Map(a.map(x=>[x.period,x])).values()];const c=unique.at(-1),p=unique.at(-2);if(!c)return {status:"missing"};const ratio=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&y>0?x/y:null;return {status:"observed",period:c.period,equity:c.equity,capitalStable:Number.isFinite(c.equity)?c.equity>0:null,turnaround:p&&Number.isFinite(p.operatingIncome)&&Number.isFinite(c.operatingIncome)?p.operatingIncome<0&&c.operatingIncome>0:null,revenueGrowth:p&&Number.isFinite(c.revenue)&&p.revenue>0?c.revenue/p.revenue-1:null,operatingMargin:ratio(c.operatingIncome,c.revenue),debtEquity:ratio(c.liabilities,c.equity),currentRatio:ratio(c.currentAssets,c.currentLiabilities),freeCashFlow:Number.isFinite(c.operatingCashFlow)&&Number.isFinite(c.capex)&&c.capex>=0?c.operatingCashFlow-c.capex:null}}
 function validateOutlook(a,fee,h=20){let records=[];for(let i=120;i+h<a.length;i+=h){const p=outlook(a.slice(0,i+1),fee),q=p.rows.find(x=>x.h===h);if(!q?.eligible)continue;const realized=(1-fee)**2*a[i+h][1]/a[i][1]-1;records.push({date:a[i][0],predicted:q.avg,realized,covered:realized>=q.low&&realized<=q.high})}return {h,count:records.length,mae:records.length?mean(records.map(x=>Math.abs(x.predicted-x.realized))):null,coverage:records.length?mean(records.map(x=>+x.covered)):null,records}}
-const api=Object.freeze({run,outlook,fundamentals,validateOutlook});
+
+function discover(universe,fee=.0015,asOf,policy={}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(asOf))throw Error("asOf date required");
+ if(!Number.isFinite(fee)||fee<0||fee>=.05)throw Error("invalid fee");
+ const seen=new Set(),results=[];
+ for(const item of universe){const id=item.id;if(typeof id!=="string"||!id||seen.has(id))throw Error("unique symbol required");seen.add(id);
+ const reasons=[];if(item.tradable===false){results.push({id,status:"excluded",reasons:["not tradable"]});continue}
+ const a=item.prices.filter(x=>x[0]<=asOf).slice().sort((x,y)=>x[0].localeCompare(y[0]));
+ if(a.length<120||new Set(a.map(x=>x[0])).size!==a.length||a.some(x=>!Number.isFinite(x[1])||x[1]<=0||!Number.isFinite(x[2])||x[2]<0)){results.push({id,status:"insufficient",reasons:["invalid or insufficient price history"]});continue}
+ const p=outlook(a,fee),f=fundamentals(item.financials||[],asOf);
+ if(f.capitalStable===false)reasons.push("nonpositive equity");
+ if(p.state===-1)reasons.push("downtrend");
+ const missing=f.status!=="observed"||f.capitalStable===null||f.operatingMargin===null||f.revenueGrowth===null;
+ const growth=f.turnaround===true||(f.revenueGrowth>0&&f.operatingMargin>0);
+ const status=reasons.length?"excluded":missing?"unverified":!growth?"watch":p.entry==="진입 검토"?"candidate":"watch";
+ const range=p.best?{low:p.close*(1+p.best.low)/(1-fee)**2,median:p.close*(1+p.best.median)/(1-fee)**2,high:p.close*(1+p.best.high)/(1-fee)**2}:null;
+ results.push({id,status,reasons,asOf,priceDate:a.at(-1)[0],financial:f,price:p,score:p.score,range,holdingDays:p.best?.h??null});
+ }
+ const order={candidate:0,watch:1,unverified:2,insufficient:3,excluded:4};
+ return results.sort((a,b)=>order[a.status]-order[b.status]||(b.score??-Infinity)-(a.score??-Infinity)||a.id.localeCompare(b.id));
+}
+const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;

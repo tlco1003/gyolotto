@@ -77,6 +77,18 @@ function industryStructure(rows,asOf){const a=rows.filter(x=>x.published<=asOf&&
 function watchlist(candidates,held=[],limit=20){if(!Number.isInteger(limit)||limit<1)throw Error("invalid limit");const ids=[...new Set(held)];if(ids.length>limit)throw Error("held positions exceed subscription capacity");for(const x of candidates){if(ids.length>=limit)break;if(x.status==="candidate"&&!ids.includes(x.id))ids.push(x.id)}return ids}
 function intradayFlow(ticks,now=Date.now(),windowMs=300000){const a=ticks.filter(x=>Number.isFinite(x.time)&&x.time<=now&&x.time>=now-windowMs).sort((x,y)=>x.time-y.time);if(a.some(x=>!Number.isFinite(x.price)||x.price<=0||!Number.isFinite(x.size)||x.size<=0))throw Error("invalid trade");let buy=0,sell=0,unknown=0;for(const x of a){if(x.side==="buy")buy+=x.size;else if(x.side==="sell")sell+=x.size;else unknown+=x.size}const total=buy+sell+unknown;return {count:a.length,buy,sell,unknown,classifiedFraction:total?(buy+sell)/total:null,imbalance:buy+sell?(buy-sell)/(buy+sell):null,vwap:total?a.reduce((s,x)=>s+x.price*x.size,0)/total:null,lastTime:a.at(-1)?.time??null}}
 function liveDecision(candidate,quote,flow,now=Date.now()){const q=assessQuote(quote,now);if(candidate.id!==q.symbol)throw Error("symbol mismatch");if(!q.fresh)return {state:"blocked",reason:q.status};if(candidate.status!=="candidate")return {state:"watch",reason:"candidate gate"};if(!flow||flow.lastTime===null||now-flow.lastTime>120000||flow.lastTime>now||flow.classifiedFraction<.8||flow.imbalance===null)return {state:"watch",reason:"insufficient classified recent trades"};return {state:q.price>candidate.price.priorHigh&&flow.imbalance>0?"entry research":"watch",reason:"experimental price and flow gate",tradeReady:false}}
-const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision});
+
+function paperReplay(prices,fee=.0015,opts={}){
+ const stop=opts.stop??.1,hold=opts.maxHolding??60;
+ if(!Number.isFinite(fee)||fee<0||fee>=.05||!Number.isFinite(stop)||stop<=0||stop>=1||!Number.isInteger(hold)||hold<1)throw Error("invalid replay policy");
+ if(prices.length<122||prices.some((x,i)=>!Number.isFinite(x[1])||x[1]<=0||i&&x[0]<=prices[i-1][0]))throw Error("invalid ordered prices");
+ let cash=1,qty=0,entry=0,entryIndex=0,peak=1,dd=0;const trades=[],curve=[];
+ for(let i=121;i<prices.length;i++){const p=prices[i][1],prev=prices[i-1][1],history=prices.slice(0,i),ma=mean(history.slice(-60).map(x=>x[1])),high=Math.max(...history.slice(-61,-1).map(x=>x[1]));let reason=null;
+ if(qty&&(prev<ma||prev/entry-1<=-stop||i-entryIndex>=hold||i===prices.length-1)){reason=i===prices.length-1?"end of sample":prev<ma?"trend break":prev/entry-1<=-stop?"stop signal":"holding limit";cash=qty*p*(1-fee);qty=0;trades.push({date:prices[i][0],side:"sell",price:p,reason,equity:cash})}
+ else if(!qty&&i<prices.length-1&&prev>high&&prev>ma){qty=cash*(1-fee)/p;cash=0;entry=p;entryIndex=i;trades.push({date:prices[i][0],side:"buy",price:p,reason:"prior close breakout"})}
+ const eq=cash+qty*p;peak=Math.max(peak,eq);dd=Math.max(dd,1-eq/peak);curve.push(eq)}
+ return {return:cash-1,maxDrawdown:dd,trades,curve,execution:"next daily close proxy; no real orders"};
+}
+const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;

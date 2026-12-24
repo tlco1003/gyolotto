@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {run,outlook,fundamentals,validateOutlook}=require('../stock/engine.js');
+const a=Array.from({length:1000},(_,i)=>[new Date(Date.UTC(2020,0,i+1)).toISOString().slice(0,10),100+i,1000]);
+assert.equal(outlook(a,.0015).state,1);
+assert.equal(outlook(a.map((x,i)=>[x[0],2000-i,1000]),.0015).best,null);
+assert.ok(Math.abs(run(a,.0015).walk.dd-(1-.9985**2))<1e-10);
+const rows=[{period:'2023',published:'2024-01',operatingIncome:-2,revenue:10,equity:5},{period:'2024',published:'2025-01',operatingIncome:2,revenue:20,equity:6}];
+assert.equal(fundamentals(rows,'2024-12').turnaround,null);
+assert.equal(fundamentals(rows,'2025-02').turnaround,true);
+assert.equal(fundamentals(rows,'2025-02').revenueGrowth,1);
+assert.equal(fundamentals(rows,'2025-02').debtEquity,null);
+assert.ok(validateOutlook(a,.0015).count>0);
+console.log('8 assertions passed');

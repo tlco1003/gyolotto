@@ -1,6 +1,6 @@
 "use strict";
 // Explicit read-only test. Requires local encrypted credentials loaded by START_GYO_LOCAL.
-const {createDirectProvider}=require("../stock/provider.cjs"),{makeBudget}=require("../stock/local-server.cjs"),path=require("node:path"),os=require("node:os"),assert=require("node:assert/strict");
+const {createDirectProvider}=require("../stock/provider.cjs"),{makeBudget,makeHistoryStore}=require("../stock/local-server.cjs"),path=require("node:path"),os=require("node:os"),assert=require("node:assert/strict");
 if(process.env.GYO_LIVE_READ_TEST!=="1")throw Error("Explicit local live read test required");
 const base=process.env.LOCALAPPDATA?path.join(process.env.LOCALAPPDATA,"GYO"):path.join(os.homedir(),".gyo");
 const p=createDirectProvider({reserve:makeBudget(path.join(base,"api-budget.json")),historyStore:makeHistoryStore(path.join(base,"daily-raw-observed-history.json"))}),asOf=new Date().toISOString().slice(0,10),year=Number(asOf.slice(0,4))-1;

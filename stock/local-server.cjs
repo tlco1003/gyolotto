@@ -44,11 +44,12 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
     "/gyo-api/dart/company":()=>provider.company(corp),
     "/gyo-api/dart/disclosures":()=>provider.disclosures(corp,d),
     "/gyo-api/dart/financials":()=>provider.financials(corp,q.get("year")),
+    "/gyo-api/dart/research":()=>provider.summarizeDisclosures(corp,d),
     "/gyo-api/news":()=>provider.news(x,d),
     "/gyo-api/research":()=>provider.summarize(x,d)
    };
    if(!Object.hasOwn(routes,u.pathname)){send(404,{error:"not found"});return}
-   if(req.method!==(u.pathname==="/gyo-api/research"?"POST":"GET")){send(405,{error:"method not allowed"});return}
+   if(req.method!==(["/gyo-api/research","/gyo-api/dart/research"].includes(u.pathname)?"POST":"GET")){send(405,{error:"method not allowed"});return}
    send(200,await routes[u.pathname]());
   }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|DART|Alpha|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);send(400,{error:known?known[0]:"local provider request failed"})}
  });

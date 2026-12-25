@@ -1,0 +1,7 @@
+"use strict";
+const day=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+function previousDate(v){if(!day(v))throw Error("invalid session date");return new Date(Date.parse(v)-86400000).toISOString().slice(0,10)}
+// Date-only announcements are deliberately unavailable on their publication day.
+// Caller supplies an actual session date from a verified market calendar/price row.
+function availableOnSession(events,session,{issuer,period,series,knownSessions}={}){if(!day(session)||!Array.isArray(events)||!Array.isArray(knownSessions)||!knownSessions.includes(session))throw Error("verified session date required");if(!issuer||!period||!series)throw Error("issuer, period and series required");const eligible=events.filter(e=>e.issuer===issuer&&e.period===period&&e.series===series&&day(e.published)&&e.published<session&&typeof e.source==="string"&&/^https:\/\/[^/\s]+\/\S+$/.test(e.source)&&e.publicationPrecision==="date-only");if(!eligible.length)return {status:"missing",selected:null,availableVersions:[],tradeReady:false};const latest=eligible.map(x=>x.published).sort().at(-1),versions=eligible.filter(x=>x.published===latest),selected=versions.length===1?versions[0]:null;return {status:selected?"available":"ambiguous same-day versions",selected,availableVersions:eligible.slice().sort((a,b)=>a.published.localeCompare(b.published)),tradeReady:false}}
+module.exports={previousDate,availableOnSession};

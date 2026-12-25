@@ -50,6 +50,7 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
     "/gyo-api/dart/directory":()=>provider.corpDirectory(q.get("query")),
     "/gyo-api/dart/company":()=>provider.company(corp),
     "/gyo-api/dart/disclosures":()=>provider.disclosures(corp,d),
+    "/gyo-api/dart/filing-versions":()=>provider.filingVersions(corp,q.get("from"),d),
     "/gyo-api/dart/financials":()=>provider.financials(corp,q.get("year")),
     "/gyo-api/dart/trend":()=>provider.financialTrend(corp,q.get("year")),
     "/gyo-api/dart/research":()=>provider.summarizeDisclosures(corp,d),

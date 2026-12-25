@@ -1,0 +1,71 @@
+{
+  "revenue": {
+    "ids": [
+      "ifrs-full_Revenue"
+    ],
+    "period": "duration"
+  },
+  "operatingIncome": {
+    "ids": [
+      "dart_OperatingIncomeLoss",
+      "ifrs-full_ProfitLossFromOperatingActivities"
+    ],
+    "period": "duration"
+  },
+  "equity": {
+    "ids": [
+      "ifrs-full_Equity"
+    ],
+    "period": "instant"
+  },
+  "liabilities": {
+    "ids": [
+      "ifrs-full_Liabilities"
+    ],
+    "period": "instant"
+  },
+  "currentAssets": {
+    "ids": [
+      "ifrs-full_CurrentAssets"
+    ],
+    "period": "instant"
+  },
+  "currentLiabilities": {
+    "ids": [
+      "ifrs-full_CurrentLiabilities"
+    ],
+    "period": "instant"
+  },
+  "operatingCashFlow": {
+    "ids": [
+      "ifrs-full_CashFlowsFromUsedInOperatingActivities"
+    ],
+    "period": "duration"
+  },
+  "netIncome": {
+    "ids": [
+      "ifrs-full_ProfitLoss"
+    ],
+    "period": "duration"
+  },
+  "cash": {
+    "ids": [
+      "ifrs-full_CashAndCashEquivalents"
+    ],
+    "period": "instant"
+  },
+  "propertyPlantEquipmentPurchases": {
+    "ids": [
+      "ifrs-full_PurchaseOfPropertyPlantAndEquipment",
+      "ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"
+    ],
+    "period": "duration"
+  },
+  "intangibleAssetPurchases": {
+    "ids": [
+      "ifrs-full_PurchaseOfIntangibleAssets",
+      "ifrs-full_PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"
+    ],
+    "period": "duration"
+  }
+}

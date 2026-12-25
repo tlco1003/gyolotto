@@ -42,6 +42,8 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
     "/gyo-api/status":()=>provider.status(),
     "/gyo-api/industry":()=>provider.industry(q.get("scope"),d),
     "/gyo-api/history":()=>provider.history(x,d),
+    "/gyo-api/history-adjusted":()=>provider.adjustedHistory(x,d,false),
+    "/gyo-api/history-demo":()=>provider.adjustedHistory("AAPL",d,true),
     "/gyo-api/shortlist":()=>provider.compareObserved(q.getAll("symbol"),d),
     "/gyo-api/quote":()=>provider.quote(x),
     "/gyo-api/list":()=>provider.list(q.get("query"),d),
@@ -55,9 +57,9 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
     "/gyo-api/research":()=>provider.summarize(x,d)
    };
    if(!Object.hasOwn(routes,u.pathname)){send(404,{error:"not found"});return}
-   if(req.method!==(["/gyo-api/research","/gyo-api/dart/research","/gyo-api/shortlist"].includes(u.pathname)?"POST":"GET")){send(405,{error:"method not allowed"});return}
+   if(req.method!==(["/gyo-api/research","/gyo-api/dart/research","/gyo-api/shortlist","/gyo-api/history-adjusted","/gyo-api/history-demo"].includes(u.pathname)?"POST":"GET")){send(405,{error:"method not allowed"});return}
    send(200,await routes[u.pathname]());
-  }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|industry|DART|Alpha|Nasdaq|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);send(400,{error:known?known[0]:"local provider request failed"})}
+  }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|industry|Twelve|twelve|TWELVE_DATA_API_KEY|DART|Alpha|Nasdaq|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);send(400,{error:known?known[0]:"local provider request failed"})}
  });
  return server;
 }

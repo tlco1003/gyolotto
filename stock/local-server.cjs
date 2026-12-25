@@ -1,0 +1,63 @@
+"use strict";
+const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),os=require("node:os");
+const {createDirectProvider,LIMITS}=require("./provider.cjs");
+function makeBudget(file,clock=Date.now){
+ return name=>{
+  if(!Object.hasOwn(LIMITS,name))throw Error("unknown provider");
+  const today=new Date(clock()).toISOString().slice(0,10);
+  let state={date:today,counts:{}};
+  if(fs.existsSync(file)){const old=JSON.parse(fs.readFileSync(file,"utf8"));if(old.date===today)state=old}
+  const n=state.counts[name]||0;if(!Number.isSafeInteger(n)||n<0||n>=LIMITS[name])throw Error(name+" daily local request limit reached");
+  state.counts[name]=n+1;fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+".tmp";fs.writeFileSync(temp,JSON.stringify(state),{mode:0o600});fs.renameSync(temp,file);
+ };
+}
+function makeHistoryStore(file,maxSymbols=30,maxRows=400,clock=Date.now){
+ if(!Number.isInteger(maxSymbols)||maxSymbols<1||maxSymbols>50||!Number.isInteger(maxRows)||maxRows<100||maxRows>1000)throw Error("invalid history bounds");
+ return (symbol,rows)=>{
+  let all={};if(fs.existsSync(file)){const d=JSON.parse(fs.readFileSync(file,"utf8"));if(!d||typeof d!=="object"||Array.isArray(d))throw Error("invalid local history");all=d}
+  const old=all[symbol]?.rows||[];const merged=[...new Map([...old,...rows].map(r=>[r[0],r])).values()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-maxRows);
+  delete all[symbol];all[symbol]={at:clock(),rows:merged};
+  const keys=Object.keys(all).sort((a,b)=>all[b].at-all[a].at||a.localeCompare(b));const keep=new Set(keys.slice(0,maxSymbols));keep.add(symbol);if(keep.size>maxSymbols)keep.delete(keys.filter(k=>k!==symbol&&keep.has(k)).at(-1));for(const k of Object.keys(all))if(!keep.has(k))delete all[k];
+  fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+".tmp";fs.writeFileSync(tmp,JSON.stringify(all),{mode:0o600});fs.renameSync(tmp,file);return merged;
+ }
+}
+const assets=Object.freeze({"/":"index.html","/index.html":"index.html","/stock/engine.js":"stock/engine.js","/stock/vendor/technicalindicators.js":"stock/vendor/technicalindicators.js"});
+function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={}){
+ const host="127.0.0.1:"+port,origin="http://"+host;
+ const server=http.createServer(async(req,res)=>{
+  const send=(status,body,type="application/json; charset=utf-8")=>{res.writeHead(status,{"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"});res.end(type.startsWith("application/json")?JSON.stringify(body):body)};
+  try{
+   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==origin){send(403,{error:"local origin required"});return}
+   const u=new URL(req.url,origin);
+   if(req.method==="GET"&&Object.hasOwn(assets,u.pathname)){
+    const f=assets[u.pathname],mime=f.endsWith(".html")?"text/html; charset=utf-8":"application/javascript; charset=utf-8";
+    send(200,fs.readFileSync(path.join(root,f)),mime);return;
+   }
+   if(!u.pathname.startsWith("/gyo-api/")){send(404,{error:"not found"});return}
+   if(req.headers["x-gyo-request"]!=="1"){send(403,{error:"explicit same-origin request required"});return}
+   const q=u.searchParams,x=q.get("symbol"),d=q.get("asOf"),corp=q.get("corpCode");
+   const routes={
+    "/gyo-api/status":()=>provider.status(),
+    "/gyo-api/history":()=>provider.history(x,d),
+    "/gyo-api/quote":()=>provider.quote(x),
+    "/gyo-api/list":()=>provider.list(q.get("query"),d),
+    "/gyo-api/dart/company":()=>provider.company(corp),
+    "/gyo-api/dart/disclosures":()=>provider.disclosures(corp,d),
+    "/gyo-api/dart/financials":()=>provider.financials(corp,q.get("year")),
+    "/gyo-api/news":()=>provider.news(x,d),
+    "/gyo-api/research":()=>provider.summarize(x,d)
+   };
+   if(!Object.hasOwn(routes,u.pathname)){send(404,{error:"not found"});return}
+   if(req.method!==(u.pathname==="/gyo-api/research"?"POST":"GET")){send(405,{error:"method not allowed"});return}
+   send(200,await routes[u.pathname]());
+  }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|DART|Alpha|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);send(400,{error:known?known[0]:"local provider request failed"})}
+ });
+ return server;
+}
+if(require.main===module){
+ const port=8796,dir=process.env.LOCALAPPDATA?path.join(process.env.LOCALAPPDATA,"GYO"):path.join(os.homedir(),".gyo");
+ const provider=createDirectProvider({reserve:makeBudget(path.join(dir,"api-budget.json")),historyStore:makeHistoryStore(path.join(dir,"daily-raw-observed-history.json"))});
+ const server=createServer({provider,port});server.on("error",e=>{console.error("GYO local server:",e.code||"error");process.exitCode=1});
+ server.listen(port,"127.0.0.1",()=>console.log("GYO local research server http://127.0.0.1:"+port+" (no trading endpoints)"));
+}
+module.exports={createServer,makeBudget,makeHistoryStore};

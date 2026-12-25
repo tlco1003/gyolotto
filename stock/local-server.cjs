@@ -21,6 +21,7 @@ function makeHistoryStore(file,maxSymbols=30,maxRows=400,clock=Date.now){
   fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+".tmp";fs.writeFileSync(tmp,JSON.stringify(all),{mode:0o600});fs.renameSync(tmp,file);return merged;
  }
 }
+function makeDirectoryStore(file,clock=Date.now){return {read(){if(!fs.existsSync(file))return null;const st=fs.statSync(file);if(st.size>8*1024*1024)return null;let d;try{d=JSON.parse(fs.readFileSync(file,"utf8"))}catch{return null}const at=Date.parse(d.observedAt);if(!Number.isFinite(at)||at>clock()||clock()-at>=86400000||!Array.isArray(d.items)||!d.items.length||d.items.length>20000||d.items.some(x=>!/^\d{8}$/.test(x.corpCode)||!/^\d{6}$/.test(x.stockCode)||!/^\d{8}$/.test(x.modified)||typeof x.name!=="string"||typeof x.englishName!=="string"))return null;return d},write(d){const raw=JSON.stringify(d);if(Buffer.byteLength(raw)>8*1024*1024)throw Error("DART directory cache too large");fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+".tmp";fs.writeFileSync(temp,raw,{mode:0o600});fs.renameSync(temp,file)}}}
 const assets=Object.freeze({"/":"index.html","/index.html":"index.html","/stock/engine.js":"stock/engine.js","/stock/vendor/technicalindicators.js":"stock/vendor/technicalindicators.js"});
 function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={}){
  const host="127.0.0.1:"+port,origin="http://"+host;
@@ -41,6 +42,7 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
     "/gyo-api/history":()=>provider.history(x,d),
     "/gyo-api/quote":()=>provider.quote(x),
     "/gyo-api/list":()=>provider.list(q.get("query"),d),
+    "/gyo-api/dart/directory":()=>provider.corpDirectory(q.get("query")),
     "/gyo-api/dart/company":()=>provider.company(corp),
     "/gyo-api/dart/disclosures":()=>provider.disclosures(corp,d),
     "/gyo-api/dart/financials":()=>provider.financials(corp,q.get("year")),
@@ -57,8 +59,8 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
 }
 if(require.main===module){
  const port=8796,dir=process.env.LOCALAPPDATA?path.join(process.env.LOCALAPPDATA,"GYO"):path.join(os.homedir(),".gyo");
- const provider=createDirectProvider({reserve:makeBudget(path.join(dir,"api-budget.json")),historyStore:makeHistoryStore(path.join(dir,"daily-raw-observed-history.json"))});
+ const provider=createDirectProvider({reserve:makeBudget(path.join(dir,"api-budget.json")),historyStore:makeHistoryStore(path.join(dir,"daily-raw-observed-history.json")),directoryStore:makeDirectoryStore(path.join(dir,"dart-listed-corporations.json"))});
  const server=createServer({provider,port});server.on("error",e=>{console.error("GYO local server:",e.code||"error");process.exitCode=1});
  server.listen(port,"127.0.0.1",()=>console.log("GYO local research server http://127.0.0.1:"+port+" (no trading endpoints)"));
 }
-module.exports={createServer,makeBudget,makeHistoryStore};
+module.exports={createServer,makeBudget,makeHistoryStore,makeDirectoryStore};

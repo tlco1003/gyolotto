@@ -50,17 +50,17 @@ function discover(universe,fee=.0015,asOf,policy={}){
  if(!Number.isFinite(fee)||fee<0||fee>=.05)throw Error("invalid fee");
  const seen=new Set(),results=[];
  for(const item of universe){const id=item.id;if(typeof id!=="string"||!id||seen.has(id))throw Error("unique symbol required");seen.add(id);
- const reasons=[];if(item.tradable===false){results.push({id,status:"excluded",reasons:["not tradable"]});continue}
+ const reasons=[],unverified=[];if(item.tradable===false){results.push({id,status:"excluded",reasons:["not tradable"],tradeReady:false});continue}if(item.tradable!==true)unverified.push("tradability not verified");if(item.pointInTimeVerified!==true)unverified.push("point-in-time evidence not verified");
  const a=item.prices.filter(x=>x[0]<=asOf).slice().sort((x,y)=>x[0].localeCompare(y[0]));
- if(a.length<120||new Set(a.map(x=>x[0])).size!==a.length||a.some(x=>!Number.isFinite(x[1])||x[1]<=0||!Number.isFinite(x[2])||x[2]<0)){results.push({id,status:"insufficient",reasons:["invalid or insufficient price history"]});continue}
+ if(a.length<120||new Set(a.map(x=>x[0])).size!==a.length||a.some(x=>!Number.isFinite(x[1])||x[1]<=0||!Number.isFinite(x[2])||x[2]<0)){results.push({id,status:"insufficient",reasons:["invalid or insufficient price history"],missing:unverified,tradeReady:false});continue}
  const p=outlook(a,fee),f=fundamentals(item.financials||[],asOf);
  if(f.capitalStable===false)reasons.push("nonpositive equity");
  if(p.state===-1)reasons.push("downtrend");
- const missing=f.status!=="observed"||f.capitalStable===null||f.operatingMargin===null||f.revenueGrowth===null;
+ const missing=f.status!=="observed"||f.capitalStable===null||f.operatingMargin===null||f.revenueGrowth===null||unverified.length>0;
  const growth=f.turnaround===true||(f.revenueGrowth>0&&f.operatingMargin>0);
  const status=reasons.length?"excluded":missing?"unverified":!growth?"watch":p.entry==="진입 검토"?"candidate":"watch";
  const range=p.best?{low:p.close*(1+p.best.low)/(1-fee)**2,median:p.close*(1+p.best.median)/(1-fee)**2,high:p.close*(1+p.best.high)/(1-fee)**2}:null;
- results.push({id,status,reasons,asOf,priceDate:a.at(-1)[0],financial:f,price:p,score:p.score,range,holdingDays:p.best?.h??null});
+ results.push({id,status,reasons,missing:unverified,asOf,priceDate:a.at(-1)[0],financial:f,price:p,score:p.score,range:status==="candidate"?range:null,holdingDays:status==="candidate"?p.best?.h??null:null,tradeReady:false});
  }
  const order={candidate:0,watch:1,unverified:2,insufficient:3,excluded:4};
  return results.sort((a,b)=>order[a.status]-order[b.status]||(b.score??-Infinity)-(a.score??-Infinity)||a.id.localeCompare(b.id));
@@ -118,7 +118,7 @@ function paperReplay(prices,fee=.0015,opts={}){
 function integratedDiscovery(universe,fee,asOf){
  const base=discover(universe,fee,asOf),byId=new Map(universe.map(x=>[x.id,x]));
  return base.map(x=>{if(!x.price)return x;const item=byId.get(x.id),prices=item.prices.filter(p=>p[0]<=asOf).sort((a,b)=>a[0].localeCompare(b[0])),tech=technical(prices),industry=industryStructure(item.industry||[],asOf),f=x.financial;
- const reasons=[...x.reasons],missing=[];
+ const reasons=[...x.reasons],missing=[...(x.missing||[])];if(item.industryDemandVerified!==true)missing.push("source-confirmed industry demand not verified");
  if(industry.demandGrowth==null||industry.capacityGrowth==null)missing.push("industry demand/capacity");
  if(f.freeCashFlow==null||f.debtEquity==null||f.currentRatio==null)missing.push("financial risk");
  if(f.freeCashFlow<0)reasons.push("negative free cash flow");

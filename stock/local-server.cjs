@@ -40,6 +40,7 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
    const q=u.searchParams,x=q.get("symbol"),d=q.get("asOf"),corp=q.get("corpCode");
    const routes={
     "/gyo-api/status":()=>provider.status(),
+    "/gyo-api/industry":()=>provider.industry(q.get("scope"),d),
     "/gyo-api/history":()=>provider.history(x,d),
     "/gyo-api/shortlist":()=>provider.compareObserved(q.getAll("symbol"),d),
     "/gyo-api/quote":()=>provider.quote(x),
@@ -56,7 +57,7 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
    if(!Object.hasOwn(routes,u.pathname)){send(404,{error:"not found"});return}
    if(req.method!==(["/gyo-api/research","/gyo-api/dart/research","/gyo-api/shortlist"].includes(u.pathname)?"POST":"GET")){send(405,{error:"method not allowed"});return}
    send(200,await routes[u.pathname]());
-  }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|DART|Alpha|Nasdaq|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);send(400,{error:known?known[0]:"local provider request failed"})}
+  }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|industry|DART|Alpha|Nasdaq|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);send(400,{error:known?known[0]:"local provider request failed"})}
  });
  return server;
 }

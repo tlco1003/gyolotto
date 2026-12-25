@@ -19,3 +19,5 @@ ADEV integration: keep the existing project's single writer and exact local chec
 - Directory tests: node --test tests/dartDirectory.test.cjs tests/provider.test.cjs. ADEV integration deferred at owner's direction.
 
 Annual trend: explicit request for three completed fiscal years, original receipts and same currency, current observations only; uses existing fundamentals calculation on consecutive periods, CAGR only if three complete positive revenue years, missing account stays null. FCF uses observed PPE and intangible acquisition cash outflows (both required), and capitalStable is positive book equity only, not complete solvency. No valuation from an absent verified share count or market price.
+
+Shortlist comparison is explicit POST, maximum five distinct symbols, uses existing technical and multi-timeframe calculations on actual raw daily observations (at least 60 prices). Missing 120+ days is shown and no full-market ranking, confirmed trading signal or adjusted-return backtest is inferred. Provider errors remain per-symbol. Directory entries do not imply confirmed trading entitlement.

@@ -1,20 +1,11 @@
 "use strict";
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),os=require("node:os");
-const {createDirectProvider,LIMITS}=require("./provider.cjs");
+const {createDirectProvider}=require("./provider.cjs");
+const {makeBudget}=require("./api-budget.cjs");
 const {makeXbrlStore}=require("./xbrl-evidence.cjs");
 const {replayAnnualEvidence}=require("./annual-evidence-replay.cjs");
 const REPLAY_MAX_BYTES=256*1024;
 function readEvidenceBody(req){return new Promise((resolve,reject)=>{let size=0,parts=[];req.on("data",chunk=>{size+=chunk.length;if(size>REPLAY_MAX_BYTES){parts=[];reject(Error("invalid local evidence body size"));return}parts.push(chunk)});req.on("end",()=>{if(size>REPLAY_MAX_BYTES)return;try{resolve(JSON.parse(Buffer.concat(parts).toString("utf8")))}catch{reject(Error("invalid local evidence JSON"))}});req.on("error",reject);req.on("aborted",()=>reject(Error("invalid incomplete local evidence request")))})}
-function makeBudget(file,clock=Date.now){
- return name=>{
-  if(!Object.hasOwn(LIMITS,name))throw Error("unknown provider");
-  const today=new Date(clock()).toISOString().slice(0,10);
-  let state={date:today,counts:{}};
-  if(fs.existsSync(file)){const old=JSON.parse(fs.readFileSync(file,"utf8"));if(old.date===today)state=old}
-  const n=state.counts[name]||0;if(!Number.isSafeInteger(n)||n<0||n>=LIMITS[name])throw Error(name+" daily local request limit reached");
-  state.counts[name]=n+1;fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+".tmp";fs.writeFileSync(temp,JSON.stringify(state),{mode:0o600});fs.renameSync(temp,file);
- };
-}
 function makeHistoryStore(file,maxSymbols=30,maxRows=400,clock=Date.now){
  if(!Number.isInteger(maxSymbols)||maxSymbols<1||maxSymbols>50||!Number.isInteger(maxRows)||maxRows<100||maxRows>1000)throw Error("invalid history bounds");
  const store=(symbol,rows)=>{
@@ -78,7 +69,7 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
    if(!Object.hasOwn(routes,u.pathname)){send(404,{error:"not found"});return}
    if(req.method!==(["/gyo-api/research","/gyo-api/dart/xbrl-evidence","/gyo-api/dart/research-packet","/gyo-api/dart/research","/gyo-api/shortlist","/gyo-api/history-adjusted","/gyo-api/history-demo","/gyo-api/strategy-validation"].includes(u.pathname)?"POST":"GET")){send(405,{error:"method not allowed"});return}
    send(200,await routes[u.pathname]());
-  }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|industry|macro|Twelve|twelve|TWELVE_DATA_API_KEY|DART|Alpha|Nasdaq|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);send(400,{error:known?known[0]:"local provider request failed"})}
+  }catch(error){const known=String(error?.message||"").match(/^(?:invalid|future|completed fiscal|industry|macro|Twelve|twelve|TWELVE_DATA_API_KEY|DART|Alpha|Nasdaq|Gemini|alpha|dart|gemini|GEMINI_API_KEY|ALPHA_VANTAGE_API_KEY|OPENDART_API_KEY|no observed|provider|malformed)[^\r\n]{0,160}$/);const msg=known?known[0]:"local provider request failed",kind=msg.match(/^(alpha|dart|gemini|twelveDemo|twelve) (?:usage restricted|daily local)/)?.[1];if(kind){const q=provider.status(),retryAt=q.blockedUntil?.[kind]||q.resetAt?.[kind]||q.localResetAt?.[kind]||null;send(429,{error:msg,provider:kind,retryAt});return}send(400,{error:msg})}
  });
  return server;
 }

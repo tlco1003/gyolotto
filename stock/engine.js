@@ -101,7 +101,7 @@ function integratedDiscovery(universe,fee,asOf){
  const growth=industry.demandGrowth>0&&industry.demandGrowth>industry.capacityGrowth;
  const trend=tech.sma[20]>tech.sma[60]&&tech.macd>0;
  const status=x.status==="excluded"?"excluded":missing.length||x.status==="unverified"?"unverified":x.status==="candidate"&&growth&&trend&&!reasons.length?"candidate":"watch";
- return {...x,status,reasons,missing,industry,growthDynamics:growthDynamics(item.industry||[],asOf),regimeShift:changePoint(prices),technical:tech,holdingDays:status==="candidate"?x.holdingDays:null,range:status==="candidate"?x.range:null};
+ return {...x,status,reasons,missing,industry,growthDynamics:growthDynamics(item.industry||[],asOf),regimeShift:changePoint(prices),timeframes:multiTimeframe(prices,item.benchmark||null),technical:tech,holdingDays:status==="candidate"?x.holdingDays:null,range:status==="candidate"?x.range:null};
  }).sort((a,b)=>({candidate:0,watch:1,unverified:2,insufficient:3,excluded:4}[a.status]-({candidate:0,watch:1,unverified:2,insufficient:3,excluded:4}[b.status]))||(b.score??-Infinity)-(a.score??-Infinity));
 }
 
@@ -150,6 +150,8 @@ function regimePersistence(prices,{window=20,threshold=.02,maxHorizon=120}={}){
  return {state:current.state,age:current.duration,counts,transition,completedRuns:sample.length,curve,conditional:sample.length>=10?conditional:[],status:sample.length>=10&&conditional.length?"historical estimate":"insufficient persistence evidence",method:"observed regime transitions with Dirichlet smoothing; completed-run empirical survival"};
 }
 function bayesianUpdate(prior,likelihoodPositive,likelihoodNegative){if(![prior,likelihoodPositive,likelihoodNegative].every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw Error("invalid probability");const a=prior*likelihoodPositive,b=(1-prior)*likelihoodNegative;return a+b>0?a/(a+b):null}
-const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay,integratedDiscovery,portfolioWalkForward,valuation,scanMarket,researchEvidence,growthDynamics,discountedCashFlow,changePoint,reverseDCF,downsideRisk,bootstrapScenario,regimePersistence,bayesianUpdate});
+
+function multiTimeframe(prices,benchmark=null){if(prices.length<60||prices.some((p,i)=>!Number.isFinite(p[1])||p[1]<=0||i&&p[0]<=prices[i-1][0]))throw Error("invalid timeframe prices");const c=prices.at(-1)[1],bm=benchmark?new Map(benchmark.map(p=>[p[0],p[1]])):null;return [5,20,60,120,252].map(h=>{if(prices.length<=h)return {h,status:"insufficient"};const start=prices.at(-1-h),end=prices.at(-1),r=c/start[1]-1,window=prices.slice(-h-1),logs=window.slice(1).map((p,i)=>Math.log(p[1]/window[i][1])),mu=mean(logs),vol=Math.sqrt(logs.reduce((z,x)=>z+(x-mu)**2,0)/(h-1)*252),b0=bm?.get(start[0]),b1=bm?.get(end[0]),relative=Number.isFinite(b0)&&b0>0&&Number.isFinite(b1)&&b1>0?(1+r)/(b1/b0)-1:null;return {h,status:"observed",return:r,annualVolatility:vol,relativeStrength:relative,aboveMean:c>mean(window.slice(1).map(p=>p[1]))}})}
+const api=Object.freeze({run,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay,integratedDiscovery,portfolioWalkForward,valuation,scanMarket,researchEvidence,growthDynamics,discountedCashFlow,changePoint,reverseDCF,downsideRisk,bootstrapScenario,regimePersistence,bayesianUpdate,multiTimeframe});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;

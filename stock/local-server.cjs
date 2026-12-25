@@ -55,7 +55,7 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
     "/gyo-api/dart/filing-versions":()=>provider.filingVersions(corp,q.get("from"),d),
     "/gyo-api/dart/financials":()=>provider.financials(corp,q.get("year")),
     "/gyo-api/dart/trend":()=>provider.financialTrend(corp,q.get("year")),
-    "/gyo-api/dart/research-packet":()=>provider.koreaResearch(corp,q.get("year"),d),
+    "/gyo-api/dart/research-packet":()=>provider.koreaResearch(corp,q.get("year"),d,q.get("scope")),
     "/gyo-api/dart/research":()=>provider.summarizeDisclosures(corp,d),
     "/gyo-api/news":()=>provider.news(x,d),
     "/gyo-api/research":()=>provider.summarize(x,d)

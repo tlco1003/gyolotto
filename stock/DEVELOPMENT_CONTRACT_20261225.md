@@ -26,3 +26,8 @@
 - ADEV Investment OS 데이터 등록은 확인, GYO 실행기 연결 미검증. 동일 로컬 API로 연동하며 기존 ADEV Core 작업 소유권 보존.
 - 기존 키는 원문을 공개하거나 Git에 저장하지 않는다. 사용자 승인 없는 유료 전환과 실제 주문 금지. 공개 라이브러리 신규 도입은 원문·라이선스·의존성 검증 후.
 - 상태: 계약 등록; 실제 32함수 검사, 장기 저장 및 발굴, 통합 계산/검증, 라이브러리 도입, ADEV 호출 연동은 미완료.
+
+## 14:20 KST execution checkpoint
+- Existing 32 public exports invoked with explicitly synthetic fixtures, including actual vendored indicator library. PID 19176: 33 named tests (one API surface contract + 32 function contracts) and the unchanged stock suite with 15 assertions: all pass (34 Node test entries). No engine source changed; this is behavioral regression, not evidence of investment performance.
+- Preregistered five-symbol independent actual API replay PID 29068 HTTP 200, training 3/holdout 2, 123 intervals per holdout, no missing symbols, 4 new bounded requests; current adjusted snapshot only. Strategy did not beat both benchmarks on either held-out stock. Private report saved on notebook, SHA-256 4ee0b2eb8a3110834db47caca6776ec38291d2e2116a850fcc5257fb88ed181b. No raw price series or credentials committed. Trade readiness and historical vintage remain unverified.
+- Next: separate long-history from current cache; build bounded market discovery with restart checkpoints. Do not tune the model on the revealed holdout and then claim an independent test.

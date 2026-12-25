@@ -13,13 +13,14 @@ function makeBudget(file,clock=Date.now){
 }
 function makeHistoryStore(file,maxSymbols=30,maxRows=400,clock=Date.now){
  if(!Number.isInteger(maxSymbols)||maxSymbols<1||maxSymbols>50||!Number.isInteger(maxRows)||maxRows<100||maxRows>1000)throw Error("invalid history bounds");
- return (symbol,rows)=>{
+ const store=(symbol,rows)=>{
   let all={};if(fs.existsSync(file)){const d=JSON.parse(fs.readFileSync(file,"utf8"));if(!d||typeof d!=="object"||Array.isArray(d))throw Error("invalid local history");all=d}
   const old=all[symbol]?.rows||[];const merged=[...new Map([...old,...rows].map(r=>[r[0],r])).values()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-maxRows);
   delete all[symbol];all[symbol]={at:clock(),rows:merged};
   const keys=Object.keys(all).sort((a,b)=>all[b].at-all[a].at||a.localeCompare(b));const keep=new Set(keys.slice(0,maxSymbols));keep.add(symbol);if(keep.size>maxSymbols)keep.delete(keys.filter(k=>k!==symbol&&keep.has(k)).at(-1));for(const k of Object.keys(all))if(!keep.has(k))delete all[k];
   fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+".tmp";fs.writeFileSync(tmp,JSON.stringify(all),{mode:0o600});fs.renameSync(tmp,file);return merged;
- }
+ };
+ store.read=symbol=>{if(!fs.existsSync(file)||fs.statSync(file).size>4*1024*1024)return null;let entry;try{entry=JSON.parse(fs.readFileSync(file,"utf8"))[symbol]}catch{return null}if(!entry||!Number.isFinite(entry.at)||entry.at>clock()||!Array.isArray(entry.rows)||!entry.rows.length||entry.rows.length>maxRows||entry.rows.some((r,i)=>!Array.isArray(r)||r.length!==6||!/^\d{4}-\d{2}-\d{2}$/.test(r[0])||!r.slice(1).every(Number.isFinite)||r[1]<=0||r[2]<0||r[3]<=0||r[4]<Math.max(r[1],r[3])||r[5]<=0||r[5]>Math.min(r[1],r[3])||i&&r[0]<=entry.rows[i-1][0]))return null;return entry};return store;
 }
 function makeDirectoryStore(file,clock=Date.now){return {read(){if(!fs.existsSync(file))return null;const st=fs.statSync(file);if(st.size>8*1024*1024)return null;let d;try{d=JSON.parse(fs.readFileSync(file,"utf8"))}catch{return null}const at=Date.parse(d.observedAt);if(!Number.isFinite(at)||at>clock()||clock()-at>=86400000||!Array.isArray(d.items)||!d.items.length||d.items.length>20000||d.items.some(x=>!/^\d{8}$/.test(x.corpCode)||!/^\d{6}$/.test(x.stockCode)||!/^\d{8}$/.test(x.modified)||typeof x.name!=="string"||typeof x.englishName!=="string"))return null;return d},write(d){const raw=JSON.stringify(d);if(Buffer.byteLength(raw)>8*1024*1024)throw Error("DART directory cache too large");fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+".tmp";fs.writeFileSync(temp,raw,{mode:0o600});fs.renameSync(temp,file)}}}
 const assets=Object.freeze({"/":"index.html","/index.html":"index.html","/stock/engine.js":"stock/engine.js","/stock/vendor/technicalindicators.js":"stock/vendor/technicalindicators.js"});

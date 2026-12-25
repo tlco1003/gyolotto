@@ -2,6 +2,9 @@
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),os=require("node:os");
 const {createDirectProvider,LIMITS}=require("./provider.cjs");
 const {makeXbrlStore}=require("./xbrl-evidence.cjs");
+const {replayAnnualEvidence}=require("./annual-evidence-replay.cjs");
+const REPLAY_MAX_BYTES=256*1024;
+function readEvidenceBody(req){return new Promise((resolve,reject)=>{let size=0,parts=[];req.on("data",chunk=>{size+=chunk.length;if(size>REPLAY_MAX_BYTES){parts=[];reject(Error("invalid local evidence body size"));return}parts.push(chunk)});req.on("end",()=>{if(size>REPLAY_MAX_BYTES)return;try{resolve(JSON.parse(Buffer.concat(parts).toString("utf8")))}catch{reject(Error("invalid local evidence JSON"))}});req.on("error",reject);req.on("aborted",()=>reject(Error("invalid incomplete local evidence request")))})}
 function makeBudget(file,clock=Date.now){
  return name=>{
   if(!Object.hasOwn(LIMITS,name))throw Error("unknown provider");
@@ -39,6 +42,15 @@ function createServer({provider,port=8796,root=path.resolve(__dirname,"..")}={})
    if(!u.pathname.startsWith("/gyo-api/")){send(404,{error:"not found"});return}
    if(req.headers["x-gyo-request"]!=="1"){send(403,{error:"explicit same-origin request required"});return}
    const q=u.searchParams,x=q.get("symbol"),d=q.get("asOf"),corp=q.get("corpCode");
+   if(u.pathname==="/gyo-api/dart/annual-replay"){
+    if(req.method!=="POST"){send(405,{error:"method not allowed"});return}
+    if(!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||"")){send(415,{error:"local JSON required"});return}
+    if(Number(req.headers["content-length"])>REPLAY_MAX_BYTES){send(413,{error:"local evidence too large"});return}
+    const body=await readEvidenceBody(req);
+    if(!body||!Array.isArray(body.proofs)||body.proofs.length>32||!Array.isArray(body.coverage?.periods)||body.coverage.periods.length>32||body.coverage.periods.some(p=>!Array.isArray(p?.versions)||p.versions.length>32))throw Error("invalid local evidence bounds");
+    const result=replayAnnualEvidence(body.proofs,body.coverage,{corpCode:corp,firstYear:Number(q.get("firstYear")),asOf:d});
+    send(200,{...result,evidenceTrust:"supplied local reports; original archives not reauthenticated by this request",externalRequests:0});return;
+   }
    const routes={
     "/gyo-api/status":()=>provider.status(),
     "/gyo-api/industry":()=>provider.industry(q.get("scope"),d),

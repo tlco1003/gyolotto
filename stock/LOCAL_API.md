@@ -45,3 +45,6 @@ Original DART annual XBRL evidence: explicit POST /gyo-api/dart/xbrl-evidence fo
 Annual correction coverage: GET /gyo-api/dart/annual-coverage, one explicit corporation and at most four years, official A001 and last_reprt_at=N, previous-date cutoff, bounded three pages and verified counts. Groups exact fiscal period and preserves dated versions. Same-day ambiguity or incomplete coverage prevents selecting a latest receipt. Current annotation is not historical evidence; no historical numeric or trading certification.
 
 Local annual evidence replay combines exact original numerical proof with full dated filing coverage and uses existing fundamentals. A same-date report is excluded, an unverified newer correction blocks metrics, a gap is explicit. This is a date-only research cutoff, not a verified exchange session or certified investment result; CLI requires local evidence files.
+
+### Offline annual evidence replay in the stock screen
+Select the locally saved original-filing comparison JSON (rows array) and annual correction coverage JSON. The existing date-cutoff engine runs via the same-origin loopback POST /gyo-api/dart/annual-replay, maximum 256 KiB, no provider request or persistence. Corpus is explicitly selected; reports are supplied local evidence, not reauthenticated archives. No trading or market-session verification is claimed.

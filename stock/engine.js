@@ -1,3 +1,4 @@
+(() => { // Keep stock internals out of the lottery page global scope.
 const mean=a=>a.reduce((s,x)=>s+x,0)/a.length, clamp=x=>Math.max(-1,Math.min(1,x));
 function strategyEvaluator(a,fee){
 const f=i=>{let c=a[i][1],p=a.slice(i-60,i),v=mean(p.slice(-20).map(x=>x[2])),rs=p.slice(1).map((x,j)=>x[1]/p[j][1]-1),m=mean(rs),vol=Math.sqrt(mean(rs.map(x=>(x-m)**2)));return [clamp(5*(c/a[i-20][1]-1)),clamp(5*(c/mean(p.map(x=>x[1]))-1)),clamp(10*(c/Math.max(...p.map(x=>x[1]))-1)),v?clamp(a[i][2]/v-1):0,clamp(-vol*10)]};
@@ -184,3 +185,5 @@ function ohlcvIndicators(prices,lib=globalThis.window){if(!lib||typeof lib.atr!=
 const api=Object.freeze({run,crossSectionValidation,outlook,fundamentals,validateOutlook,discover,portfolio,assessQuote,quoteFromAlpha,technical,validateHorizons,industryStructure,watchlist,intradayFlow,liveDecision,paperReplay,integratedDiscovery,portfolioWalkForward,valuation,scanMarket,researchEvidence,growthDynamics,discountedCashFlow,changePoint,reverseDCF,downsideRisk,bootstrapScenario,regimePersistence,bayesianUpdate,multiTimeframe,extendedIndicators,ohlcvIndicators});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
 if(typeof globalThis!=="undefined")globalThis.GYOStockResearch=api;
+
+})();

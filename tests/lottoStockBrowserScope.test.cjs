@@ -24,3 +24,18 @@ for(const order of ['stock-then-lottery','lottery-then-stock']){
   assert.equal(vm.runInContext('clamp(10,2,8)',box),8);
  });
 }
+
+test('visible service navigation toggles existing lottery and stock panels without remounting',()=>{
+ const nav=html.match(/<nav class="gyo-nav"[\s\S]*?<\/nav>/);
+ assert.ok(nav&&nav.index<html.indexOf('highperformanceformat.com'));
+ assert.match(nav[0],/id="gyoNavLotto"[^>]*aria-controls="root"[^>]*aria-pressed="true"/);
+ assert.match(nav[0],/id="gyoNavStock"[^>]*aria-controls="stock"[^>]*aria-pressed="false"/);
+ const body=html.match(/<script>\s*\(function\(\)\{\s*const root=document\.getElementById\("root"\)[\s\S]*?\}\)\(\);\s*<\/script>/);
+ assert.ok(body,'navigation script');
+ const el=hidden=>({hidden,attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn}});
+ const root=el(false),stock=el(true),lotto=el(false),share=el(false);
+ const box=vm.createContext({document:{getElementById:id=>({root,stock,gyoNavLotto:lotto,gyoNavStock:share}[id])},window:{scrollTo(){}}});
+ vm.runInContext(body[0].replace(/^<script>|<\/script>$/g,''),box);
+ share.events.click();assert.equal(root.hidden,true);assert.equal(stock.hidden,false);assert.equal(share.attrs['aria-pressed'],'true');assert.equal(lotto.attrs['aria-pressed'],'false');
+ lotto.events.click();assert.equal(root.hidden,false);assert.equal(stock.hidden,true);assert.equal(lotto.attrs['aria-pressed'],'true');
+});

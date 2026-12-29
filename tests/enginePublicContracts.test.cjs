@@ -47,3 +47,13 @@ ohlcvIndicators:()=>{const r=e.ohlcvIndicators(prices,lib);assert.equal(r.status
 };
 test("public API surface remains exact and every export has behavioral coverage",()=>{assert.equal(Object.keys(e).length,32);assert.deepEqual(Object.keys(e).sort(),Object.keys(cases).sort())});
 for(const [name,fn] of Object.entries(cases))test("synthetic contract: "+name,fn);
+
+test("venue totals preserve unknown volume and never fabricate ticks or VWAP",()=>{
+ const sample={kind:"venue-cumulative-v1",time:100,buy:80,sell:20,total:125};
+ const f=e.intradayFlow(sample,120,20);
+ assert.equal(f.unknown,25);assert.equal(f.classifiedFraction,.8);assert.equal(f.imbalance,.6);
+ assert.equal(f.count,null);assert.equal(f.vwap,null);
+ assert.equal(e.intradayFlow({...sample,buy:0,sell:0},120,20).imbalance,null);
+ for(const patch of [{time:99},{time:121},{total:99},{buy:-1},{sell:1.2},{buy:"80"}])
+  assert.throws(()=>e.intradayFlow({...sample,...patch},120,20));
+});

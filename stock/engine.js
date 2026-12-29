@@ -101,7 +101,18 @@ function validateHorizons(a,fee){return [5,20,60,120,252,504,756].map(h=>validat
 function industryStructure(rows,asOf){const a=rows.filter(x=>x.published<=asOf&&x.period<=asOf).sort((x,y)=>x.period.localeCompare(y.period)||x.published.localeCompare(y.published));const b=[...new Map(a.map(x=>[x.period,x])).values()],c=b.at(-1),p=b.at(-2);if(!p||!c)return {status:"insufficient"};const growth=k=>Number.isFinite(c[k])&&Number.isFinite(p[k])&&p[k]>0?c[k]/p[k]-1:null;return {status:"observed",period:c.period,demandGrowth:growth("demand"),productionGrowth:growth("production"),exportsGrowth:growth("exports"),capacityGrowth:growth("capacity"),revenueGrowth:growth("revenue"),capexGrowth:growth("capex"),utilization:Number.isFinite(c.reportedUtilization)?c.reportedUtilization:c.demandCapacityComparable===false?null:Number.isFinite(c.demand)&&c.capacity>0?c.demand/c.capacity:null}}
 
 function watchlist(candidates,held=[],limit=20){if(!Number.isInteger(limit)||limit<1)throw Error("invalid limit");const ids=[...new Set(held)];if(ids.length>limit)throw Error("held positions exceed subscription capacity");for(const x of candidates){if(ids.length>=limit)break;if(x.status==="candidate"&&!ids.includes(x.id))ids.push(x.id)}return ids}
-function intradayFlow(ticks,now=Date.now(),windowMs=300000){const a=ticks.filter(x=>Number.isFinite(x.time)&&x.time<=now&&x.time>=now-windowMs).sort((x,y)=>x.time-y.time);if(a.some(x=>!Number.isFinite(x.price)||x.price<=0||!Number.isFinite(x.size)||x.size<=0))throw Error("invalid trade");let buy=0,sell=0,unknown=0;for(const x of a){if(x.side==="buy")buy+=x.size;else if(x.side==="sell")sell+=x.size;else unknown+=x.size}const total=buy+sell+unknown;return {count:a.length,buy,sell,unknown,classifiedFraction:total?(buy+sell)/total:null,imbalance:buy+sell?(buy-sell)/(buy+sell):null,vwap:total?a.reduce((s,x)=>s+x.price*x.size,0)/total:null,lastTime:a.at(-1)?.time??null}}
+function intradayFlow(ticks,now=Date.now(),windowMs=300000){
+// A cumulative venue report is one observation. Never turn totals into invented ticks.
+if(!Array.isArray(ticks)&&ticks?.kind==="venue-cumulative-v1"){
+ const {buy,sell,total,time}=ticks;
+ if(![buy,sell,total,time,now,windowMs].every(v=>Number.isSafeInteger(v)&&v>=0)
+    ||buy>total||sell>total-buy||time>now||now-time>windowMs)throw Error("invalid cumulative flow");
+ const classified=buy+sell;
+ return {basis:ticks.kind,count:null,buy,sell,unknown:total-classified,
+  classifiedFraction:total?classified/total:null,imbalance:classified?(buy-sell)/classified:null,
+  vwap:null,lastTime:time};
+}
+const a=ticks.filter(x=>Number.isFinite(x.time)&&x.time<=now&&x.time>=now-windowMs).sort((x,y)=>x.time-y.time);if(a.some(x=>!Number.isFinite(x.price)||x.price<=0||!Number.isFinite(x.size)||x.size<=0))throw Error("invalid trade");let buy=0,sell=0,unknown=0;for(const x of a){if(x.side==="buy")buy+=x.size;else if(x.side==="sell")sell+=x.size;else unknown+=x.size}const total=buy+sell+unknown;return {count:a.length,buy,sell,unknown,classifiedFraction:total?(buy+sell)/total:null,imbalance:buy+sell?(buy-sell)/(buy+sell):null,vwap:total?a.reduce((s,x)=>s+x.price*x.size,0)/total:null,lastTime:a.at(-1)?.time??null}}
 function liveDecision(candidate,quote,flow,now=Date.now()){const q=assessQuote(quote,now);if(candidate.id!==q.symbol)throw Error("symbol mismatch");if(!q.fresh)return {state:"blocked",reason:q.status};if(candidate.status!=="candidate")return {state:"watch",reason:"candidate gate"};if(!flow||flow.lastTime===null||now-flow.lastTime>120000||flow.lastTime>now||flow.classifiedFraction<.8||flow.imbalance===null)return {state:"watch",reason:"insufficient classified recent trades"};return {state:q.price>candidate.price.priorHigh&&flow.imbalance>0?"entry research":"watch",reason:"experimental price and flow gate",tradeReady:false}}
 
 function paperReplay(prices,fee=.0015,opts={}){

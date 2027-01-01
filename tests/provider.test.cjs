@@ -34,3 +34,16 @@ test('issuer packet has no implicit semiconductor association, explicit scope on
  const b=await p.koreaResearch('00126380',2025,asOf,'korea-semiconductor-exports');assert.equal(b.selectedIndustryScope,'korea-semiconductor-exports');assert.match(b.industry.association,/explicitly selected/);assert.equal(b.tradeReady,false);assert.equal(n,1);
  await assert.rejects(p.koreaResearch('00126380',2025,asOf,'electronics'),/invalid Korean industry scope/);assert.equal(n,1);
 });
+
+test("DART corporate registration is original same-company observed response, not business number",async()=>{
+ for(const val of ["1234567890123","0000000000000","123-456","123456789012",1234567890123,null,undefined]){
+  let now=clock(),calls=0;const p=createDirectProvider({env,clock:()=>now,fetchImpl:async u=>{calls++;assert.ok(u.pathname.endsWith("company.json"));return new Response(JSON.stringify({status:"000",corp_code:"00126380",corp_name:"Fixture",stock_code:"005930",jurir_no:val,bizr_no:"9999999999"}))}});
+  const expected=val==="1234567890123"?val:null;const first=await p.company("00126380");
+  assert.equal(first.corporateRegistrationNumber,expected);assert.equal(first.corporateRegistrationNumberObservedAt,expected?new Date(now).toISOString():null);
+  assert.equal(first.stockCode,"005930");assert.equal(first.tradeReady,false);assert.ok(!("bizr_no" in first));
+  now+=1000;assert.deepEqual(await p.company("00126380"),first);assert.equal(calls,1);
+ }
+ for(const corp_code of [undefined,""]){const p=createDirectProvider({env,clock,fetchImpl:async()=>new Response(JSON.stringify({status:"000",corp_code,corp_name:"Unbound",stock_code:"005930",jurir_no:"1234567890123"}))});const r=await p.company("00126380");assert.equal(r.stockCode,"005930");assert.equal(r.corporateRegistrationNumber,null);assert.equal(r.corporateRegistrationNumberObservedAt,null);}
+ const wrong=createDirectProvider({env,clock,fetchImpl:async()=>new Response(JSON.stringify({status:"000",corp_code:"99999999",corp_name:"Wrong",jurir_no:"1234567890123"}))});
+ await assert.rejects(wrong.company("00126380"),/unavailable/);
+});
